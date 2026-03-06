@@ -1,0 +1,91 @@
+
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: betterstack_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: betterstack_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7
+    container_name: betterstack_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # 👇 Prisma migrate (RUN ONCE)
+  db-migrate:
+    build:
+      context: ./packages/db
+    command: npx prisma migrate deploy
+    environment:
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/betterstack_db
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ./apps/api
+    environment:
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/betterstack_db
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+
+
+
+  scheduler:
+    build:
+      context: ./apps/scheduler
+    environment:
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/betterstack_db
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+
+  checker:
+    build:
+      context: ./apps/worker
+    environment:
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/betterstack_db
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
+  redisdata:

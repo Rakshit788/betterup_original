@@ -1,0 +1,91 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id        String    @id @default(uuid())
+  email     String    @unique
+  name      String?
+  password  String
+  createdAt DateTime  @default(now())
+
+  monitors  Monitor[]
+}
+
+model Monitor {
+  id              String      @id @default(uuid())
+  name            String
+  url             String
+  method          String      @default("GET")
+  intervalSeconds Int
+  timeoutMs       Int
+  isActive        Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+
+  userId          String
+  user            User        @relation(fields: [userId], references: [id])
+
+  checkResults    CheckResult[]
+  incidents       Incident[]
+
+  @@index([userId])
+}
+
+model CheckResult {
+  id              String    @id @default(uuid())
+  monitorId       String
+  status          CheckStatus
+  statusCode      Int?
+  responseTimeMs  Int?
+  checkedAt       DateTime  @default(now())
+
+  monitor         Monitor   @relation(fields: [monitorId], references: [id])
+
+  @@index([monitorId, checkedAt])
+}
+
+model Incident {
+  id          String    @id @default(uuid())
+  monitorId   String
+  startedAt   DateTime
+  resolvedAt  DateTime?
+  reason      String?
+
+  monitor     Monitor   @relation(fields: [monitorId], references: [id])
+  alerts      AlertLog[]
+
+  @@index([monitorId])
+}
+
+model AlertLog {
+  id          String    @id @default(uuid())
+  incidentId String
+  channel     AlertChannel
+  sentAt      DateTime  @default(now())
+  status      AlertStatus
+
+  incident    Incident  @relation(fields: [incidentId], references: [id])
+
+  @@index([incidentId])
+}
+
+enum CheckStatus {
+  UP
+  DOWN
+}
+
+enum AlertChannel {
+  EMAIL
+  WEBHOOK
+  SLACK
+}
+
+enum AlertStatus {
+  SENT
+  FAILED
+}
